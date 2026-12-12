@@ -184,3 +184,88 @@ CREATE TABLE IF NOT EXISTS `wx_mass_task_record` (
     KEY `idx_status` (`status`) USING BTREE,
     KEY `idx_send_time` (`send_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息群发任务记录表';
+
+-- 创建关键字回复任务表
+CREATE TABLE IF NOT EXISTS `wx_keyword_reply_task` (
+    `id` BIGINT NOT NULL PRIMARY KEY COMMENT '主键 ID',
+    `user_id` BIGINT NOT NULL COMMENT '所属系统用户 ID',
+    `app_id` VARCHAR(128) NOT NULL COMMENT '微信应用 ID',
+    `owner_wxid` VARCHAR(128) NOT NULL COMMENT '当前登录微信的 wxid',
+    `name` VARCHAR(255) NOT NULL COMMENT '任务名称',
+    `keyword` VARCHAR(255) NOT NULL COMMENT '触发关键字',
+    `match_type` TINYINT NOT NULL DEFAULT 1 COMMENT '匹配方式：1-包含，2-精确',
+    `msg_type` TINYINT NOT NULL DEFAULT 1 COMMENT '回复消息类型：1-文本，2-图片，3-小程序，4-视频，5-链接，6-文件',
+    `content` TEXT COMMENT '回复内容（文本直接存，素材存素材的 content JSON）',
+    `material_id` BIGINT DEFAULT NULL COMMENT '关联素材库 ID',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态：0-关闭，1-开启',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
+    KEY `idx_user_id` (`user_id`) USING BTREE,
+    KEY `idx_app_id` (`app_id`) USING BTREE,
+    KEY `idx_status` (`status`) USING BTREE,
+    KEY `idx_keyword` (`keyword`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='关键字回复任务表';
+
+-- 创建新客户应答任务表
+CREATE TABLE IF NOT EXISTS `wx_new_customer_reply_task` (
+    `id` BIGINT NOT NULL PRIMARY KEY COMMENT '主键 ID',
+    `user_id` BIGINT NOT NULL COMMENT '所属系统用户 ID',
+    `app_id` VARCHAR(128) NOT NULL COMMENT '微信应用 ID',
+    `owner_wxid` VARCHAR(128) NOT NULL COMMENT '当前登录微信的 wxid',
+    `name` VARCHAR(255) NOT NULL COMMENT '任务名称',
+    `interval_seconds` INT NOT NULL DEFAULT 0 COMMENT '多条消息之间的间隔秒数',
+    `effect_start_time` TIME DEFAULT NULL COMMENT '生效开始时间（HH:mm:ss）',
+    `effect_end_time` TIME DEFAULT NULL COMMENT '生效结束时间（HH:mm:ss）',
+    `msg_type` TINYINT NOT NULL DEFAULT 1 COMMENT '回复消息类型（兼容旧字段）',
+    `content` TEXT COMMENT '回复内容（兼容旧字段）',
+    `material_id` BIGINT DEFAULT NULL COMMENT '关联素材库 ID（兼容旧字段）',
+    `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态：0-关闭，1-开启',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
+    KEY `idx_user_id` (`user_id`) USING BTREE,
+    KEY `idx_app_id` (`app_id`) USING BTREE,
+    KEY `idx_status` (`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='新客户应答任务表';
+
+-- 创建新客户应答任务消息项表
+CREATE TABLE IF NOT EXISTS `wx_new_customer_reply_task_item` (
+    `id` BIGINT NOT NULL PRIMARY KEY COMMENT '主键 ID',
+    `task_id` BIGINT NOT NULL COMMENT '所属任务 ID',
+    `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序，越小越靠前',
+    `msg_type` TINYINT NOT NULL DEFAULT 1 COMMENT '回复消息类型',
+    `content` TEXT COMMENT '回复内容',
+    `material_id` BIGINT DEFAULT NULL COMMENT '关联素材库 ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
+    KEY `idx_task_id` (`task_id`) USING BTREE,
+    KEY `idx_sort_order` (`sort_order`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='新客户应答任务消息项表';
+
+-- 创建新客户应答执行记录表
+CREATE TABLE IF NOT EXISTS `wx_new_customer_reply_record` (
+    `id` BIGINT NOT NULL PRIMARY KEY COMMENT '主键 ID',
+    `task_id` BIGINT NOT NULL COMMENT '所属任务 ID',
+    `user_id` BIGINT NOT NULL COMMENT '所属系统用户 ID',
+    `app_id` VARCHAR(128) NOT NULL COMMENT '微信应用 ID',
+    `owner_wxid` VARCHAR(128) NOT NULL COMMENT '当前登录微信的 wxid',
+    `new_friend_wxid` VARCHAR(128) NOT NULL COMMENT '新好友 wxid',
+    `nick_name` VARCHAR(128) DEFAULT NULL COMMENT '新好友昵称',
+    `encrypt_user_name` VARCHAR(512) NOT NULL COMMENT '好友申请 EncryptUserName',
+    `agree_status` TINYINT NOT NULL DEFAULT 0 COMMENT '同意好友状态：0-失败，1-成功',
+    `agree_msg` VARCHAR(512) DEFAULT NULL COMMENT '同意好友结果说明',
+    `item_results` JSON DEFAULT NULL COMMENT '各消息项发送结果 JSON 数组',
+    `success_count` INT NOT NULL DEFAULT 0 COMMENT '发送成功条数',
+    `fail_count` INT NOT NULL DEFAULT 0 COMMENT '发送失败条数',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
+    KEY `idx_task_id` (`task_id`) USING BTREE,
+    KEY `idx_user_id` (`user_id`) USING BTREE,
+    KEY `idx_app_id` (`app_id`) USING BTREE,
+    KEY `idx_new_friend_wxid` (`new_friend_wxid`) USING BTREE,
+    KEY `idx_encrypt_user_name` (`encrypt_user_name`) USING BTREE,
+    KEY `idx_agree_status` (`agree_status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='新客户应答执行记录表';

@@ -39,6 +39,28 @@ const routes = [
         }
       },
       {
+        path: '/material',
+        name: 'Material',
+        component: () => import('@/views/material/index.vue'),
+        meta: {
+          title: '素材库',
+          icon: 'PictureRounded',
+          description: '管理图片、文本、小程序、视频、链接等素材内容，支持分类存储与快速复用。',
+          gradient: 'linear-gradient(135deg, #f59e0b, #ef4444)'
+        }
+      },
+      {
+        path: '/keyword-reply',
+        name: 'KeywordReply',
+        component: () => import('@/views/keyword-reply/index.vue'),
+        meta: {
+          title: '关键字回复',
+          icon: 'Cpu',
+          description: '根据好友发送消息中的关键字自动回复预设内容，支持文本与素材库素材。',
+          gradient: 'linear-gradient(135deg, #f59e0b, #ef4444)'
+        }
+      },
+      {
         path: '/group-message',
         name: 'GroupMessage',
         component: () => import('@/components/PlaceholderView.vue'),
@@ -74,11 +96,11 @@ const routes = [
       {
         path: '/new-customer',
         name: 'NewCustomer',
-        component: () => import('@/components/PlaceholderView.vue'),
+        component: () => import('@/views/new-customer/index.vue'),
         meta: {
           title: '新客户应答',
           icon: 'UserFilled',
-          description: '新添加微信好友时的自动欢迎语、标签备注与后续跟进流程配置。',
+          description: '新添加微信好友时自动同意申请并发送欢迎消息，支持多条消息、变量替换与分时段生效。',
           gradient: 'linear-gradient(135deg, #10b981, #06b6d4)'
         }
       },

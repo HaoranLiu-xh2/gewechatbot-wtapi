@@ -47,6 +47,14 @@
             <el-icon><Promotion /></el-icon>
             <span>消息群发任务</span>
           </el-menu-item>
+          <el-menu-item index="/material">
+            <el-icon><PictureRounded /></el-icon>
+            <span>素材库</span>
+          </el-menu-item>
+          <el-menu-item index="/keyword-reply">
+            <el-icon><Cpu /></el-icon>
+            <span>关键字回复</span>
+          </el-menu-item>
           <el-menu-item index="/group-message">
             <el-icon><ChatLineSquare /></el-icon>
             <span>群消息任务</span>
@@ -167,6 +175,8 @@ const pageTitle = computed(() => {
     '/wx': '微信管理',
     '/chat': '聚合聊天',
     '/mass-message': '消息群发任务',
+    '/material': '素材库',
+    '/keyword-reply': '关键字回复',
     '/group-message': '群消息任务',
     '/moments': '朋友圈任务',
     '/ai-reply': 'AI聊消息回复',

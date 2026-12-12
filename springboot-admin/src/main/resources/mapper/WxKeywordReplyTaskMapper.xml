@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.admin.mapper.WxKeywordReplyTaskMapper">
+
+    <!-- 物理删除关键字回复任务；userId 为空时由管理员删除任意任务 -->
+    <delete id="physicalDeleteById">
+        DELETE FROM wx_keyword_reply_task
+        WHERE id = #{id}
+        <if test="userId != null">
+            AND user_id = #{userId}
+        </if>
+    </delete>
+
+</mapper>

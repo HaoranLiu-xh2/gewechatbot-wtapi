@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.admin.mapper.WxNewCustomerReplyTaskItemMapper">
+
+    <select id="selectByTaskId" resultType="com.example.admin.entity.WxNewCustomerReplyTaskItem">
+        SELECT * FROM wx_new_customer_reply_task_item
+        WHERE task_id = #{taskId}
+          AND deleted = 0
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <delete id="physicalDeleteByTaskId">
+        DELETE FROM wx_new_customer_reply_task_item
+        WHERE task_id = #{taskId}
+    </delete>
+
+</mapper>

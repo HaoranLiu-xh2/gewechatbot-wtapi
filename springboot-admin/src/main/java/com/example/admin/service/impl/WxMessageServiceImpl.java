@@ -17,6 +17,8 @@ import com.example.admin.dto.WxSendVideoDTO;
 import com.example.admin.entity.User;
 import com.example.admin.entity.WxAccount;
 import com.example.admin.entity.WxMessage;
+import com.example.admin.event.WxMessageReceivedEvent;
+import com.example.admin.event.WxNewCustomerReceivedEvent;
 import com.example.admin.mapper.UserMapper;
 import com.example.admin.mapper.WxAccountMapper;
 import com.example.admin.mapper.WxMessageMapper;
@@ -25,9 +27,12 @@ import com.example.admin.service.WxMessageService;
 import com.example.admin.websocket.ChatWebSocketHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 微信消息业务实现类
@@ -43,6 +48,8 @@ public class WxMessageServiceImpl extends ServiceImpl<WxMessageMapper, WxMessage
 
     private static final String MSG_TYPE_ADD_MSG = "AddMsg";
 
+    private static final String MSG_TYPE_MOD_CONTACTS = "ModContacts";
+
     private static final int MSG_TYPE_TEXT = 1;
 
     private static final int MSG_TYPE_IMAGE = 3;
@@ -50,6 +57,9 @@ public class WxMessageServiceImpl extends ServiceImpl<WxMessageMapper, WxMessage
     private static final int MSG_TYPE_FILE = 6;
 
     private static final int MSG_TYPE_VIDEO = 43;
+
+    /** 好友添加请求通知 */
+    private static final int MSG_TYPE_FRIEND_REQUEST = 37;
 
     private static final int IMAGE_DOWNLOAD_THUMB = 3;
 
@@ -59,12 +69,18 @@ public class WxMessageServiceImpl extends ServiceImpl<WxMessageMapper, WxMessage
 
     private final WxContactService wxContactService;
 
+    private final ApplicationEventPublisher eventPublisher;
+
     @Override
     public void handleCallback(Map<String, Object> payload) {
         if (payload == null) {
             return;
         }
         String typeName = getStringValue(payload, "TypeName");
+        if (MSG_TYPE_MOD_CONTACTS.equals(typeName)) {
+            handleModContactsCallback(payload);
+            return;
+        }
         if (!MSG_TYPE_ADD_MSG.equals(typeName)) {
             log.debug("非 AddMsg 消息类型，跳过：{}", typeName);
             return;
@@ -104,6 +120,12 @@ public class WxMessageServiceImpl extends ServiceImpl<WxMessageMapper, WxMessage
         Long msgId = getLongValue(data, "MsgId");
         Long newMsgId = getLongValue(data, "NewMsgId");
         Long createTime = getLongValue(data, "CreateTime");
+
+        // MsgType=37：好友添加请求通知，触发新客户应答
+        if (Integer.valueOf(MSG_TYPE_FRIEND_REQUEST).equals(msgType)) {
+            handleFriendRequestCallback(appId, wxid, content, data);
+            return;
+        }
 
         // 目前只处理文本和图片消息
         if (!Integer.valueOf(MSG_TYPE_TEXT).equals(msgType) && !Integer.valueOf(MSG_TYPE_IMAGE).equals(msgType)) {
@@ -150,6 +172,130 @@ public class WxMessageServiceImpl extends ServiceImpl<WxMessageMapper, WxMessage
 
         ChatWebSocketHandler.sendMessage(userId, pushPayload);
         log.info("收到并推送消息：userId={}, appId={}, from={}, to={}, msgType={}, localMsgId={}", userId, appId, fromWxid, toWxid, msgType, message.getId());
+
+        // 文本消息触发关键字自动回复（仅处理来自好友的私聊消息，避免死循环）
+        if (Integer.valueOf(MSG_TYPE_TEXT).equals(msgType)
+                && StrUtil.isNotBlank(fromWxid)
+                && !Objects.equals(fromWxid, wxid)
+                && !fromWxid.endsWith("@chatroom")) {
+            try {
+                eventPublisher.publishEvent(new WxMessageReceivedEvent(this, appId, wxid, fromWxid, msgType, content));
+            } catch (Exception e) {
+                log.error("关键字自动回复处理异常：appId={}, fromWxid={}", appId, fromWxid, e);
+            }
+        }
+    }
+
+    /**
+     * 处理 AddMsg MsgType=37 好友申请回调：
+     * 从 Content XML 解析 encryptusername(v3)、ticket(v4)、scene、fromusername，触发新客户应答。
+     */
+    private void handleFriendRequestCallback(String appId, String ownerWxid, String contentXml,
+                                             Map<String, Object> data) {
+        if (StrUtil.isBlank(contentXml)) {
+            log.warn("好友申请回调 Content 为空：appId={}", appId);
+            return;
+        }
+
+        String newFriendWxid = extractXmlAttr(contentXml, "fromusername");
+        String encryptUserName = extractXmlAttr(contentXml, "encryptusername");
+        String ticket = extractXmlAttr(contentXml, "ticket");
+        String sceneStr = extractXmlAttr(contentXml, "scene");
+        String nickName = extractXmlAttr(contentXml, "fromnickname");
+        String greeting = extractXmlAttr(contentXml, "content");
+        String opcode = extractXmlAttr(contentXml, "opcode");
+
+        // opcode=2 表示好友添加请求
+        if (StrUtil.isNotBlank(opcode) && !"2".equals(opcode)) {
+            log.debug("非好友添加请求 opcode，跳过：appId={}，opcode={}", appId, opcode);
+            return;
+        }
+
+        if (StrUtil.isBlank(newFriendWxid) || StrUtil.isBlank(encryptUserName) || StrUtil.isBlank(ticket)) {
+            log.warn("好友申请回调缺少必要参数：appId={}，fromusername={}，v3={}，v4={}",
+                    appId, newFriendWxid, encryptUserName, ticket);
+            return;
+        }
+
+        Integer scene = null;
+        if (StrUtil.isNotBlank(sceneStr)) {
+            try {
+                scene = Integer.parseInt(sceneStr.trim());
+            } catch (NumberFormatException e) {
+                log.warn("好友申请 scene 解析失败：{}", sceneStr);
+            }
+        }
+
+        Map<String, Object> contactData = new HashMap<>(8);
+        if (data != null) {
+            contactData.putAll(data);
+        }
+        contactData.put("UserName", newFriendWxid);
+        contactData.put("EncryptUserName", encryptUserName);
+        contactData.put("Ticket", ticket);
+        contactData.put("Scene", scene);
+        contactData.put("NickName", nickName);
+        contactData.put("Content", greeting);
+
+        try {
+            eventPublisher.publishEvent(new WxNewCustomerReceivedEvent(
+                    this, appId, ownerWxid, newFriendWxid, encryptUserName, ticket, scene, contactData));
+            log.info("已触发新客户好友申请事件：appId={}，ownerWxid={}，newFriendWxid={}，scene={}",
+                    appId, ownerWxid, newFriendWxid, scene);
+        } catch (Exception e) {
+            log.error("发布新客户好友申请事件异常：appId={}，newFriendWxid={}", appId, newFriendWxid, e);
+        }
+    }
+
+    /**
+     * 处理 ModContacts 回调：兼容旧版好友申请通知（可能无 ticket）
+     */
+    private void handleModContactsCallback(Map<String, Object> payload) {
+        String appId = getStringValue(payload, "Appid");
+        String ownerWxid = getStringValue(payload, "Wxid");
+        if (StrUtil.isBlank(appId) || StrUtil.isBlank(ownerWxid)) {
+            log.warn("ModContacts 回调缺少 Appid 或 Wxid：{}", payload);
+            return;
+        }
+
+        Object dataObj = payload.get("Data");
+        if (!(dataObj instanceof Map)) {
+            log.warn("ModContacts 回调 Data 字段格式错误：{}", payload);
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> data = (Map<String, Object>) dataObj;
+
+        String newFriendWxid = extractStringString(data, "UserName");
+        String encryptUserName = getStringValue(data, "EncryptUserName");
+        if (StrUtil.isBlank(newFriendWxid) || StrUtil.isBlank(encryptUserName)) {
+            log.debug("ModContacts 回调缺少好友 wxid 或 EncryptUserName，跳过：appId={}", appId);
+            return;
+        }
+
+        String ticket = getStringValue(data, "Ticket");
+        Integer scene = getIntegerValue(data, "Scene");
+
+        try {
+            eventPublisher.publishEvent(new WxNewCustomerReceivedEvent(
+                    this, appId, ownerWxid, newFriendWxid, encryptUserName, ticket, scene, data));
+            log.info("已触发新客户好友申请事件(ModContacts)：appId={}，ownerWxid={}，newFriendWxid={}",
+                    appId, ownerWxid, newFriendWxid);
+        } catch (Exception e) {
+            log.error("发布新客户好友申请事件异常：appId={}，newFriendWxid={}", appId, newFriendWxid, e);
+        }
+    }
+
+    /**
+     * 从 XML 属性中提取指定属性值，支持双引号和单引号。
+     */
+    private String extractXmlAttr(String xml, String attrName) {
+        if (StrUtil.isBlank(xml) || StrUtil.isBlank(attrName)) {
+            return null;
+        }
+        Pattern pattern = Pattern.compile(attrName + "\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(xml);
+        return matcher.find() ? matcher.group(1).trim() : null;
     }
 
     /**
